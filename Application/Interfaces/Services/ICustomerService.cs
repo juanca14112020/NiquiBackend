@@ -19,5 +19,7 @@ public interface ICustomerService
     //Marca IsCalled = true cuando Twilio confirma que la llamada se completo
     Task<bool> MarkAsCalledAsync(Guid customerId);
     Task<bool> MarkCallResultAsync(Guid customerId, bool isApproved);
+    // Registra que un número devolvió la llamada (webhook de llamada entrante de Twilio)
+    Task<int> RegisterCallbackAsync(string fromNumber);
     Task<List<CustomerResponseDto>> GetEligibleForMassCallAsync(string? convenio);
 }

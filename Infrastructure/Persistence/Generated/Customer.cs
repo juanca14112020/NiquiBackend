@@ -29,6 +29,12 @@ public partial class Customer
 
     public bool IsCalled { get; set; }
 
+    // Veces que el cliente devolvió la llamada al número de Twilio
+    public int CallbackCount { get; set; }
+
+    [Column(TypeName = "datetime")]
+    public DateTime? LastCallbackAt { get; set; }
+
     [Column("CreatedBySuperAdminID")]
     public Guid? CreatedBySuperAdminId { get; set; }
 

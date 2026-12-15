@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using NiquiBackend.Application.DTOs.Common;
 using NiquiBackend.Application.DTOs.Customer;
 using NiquiBackend.Application.Interfaces.Services;
+using NiquiBackend.Infrastructure.Common;
 using NiquiBackend.Infrastructure.Persistence.Generated;
 
 namespace NiquiBackend.Application.Services;
@@ -45,6 +46,13 @@ public class CustomerService : ICustomerService
             query = query.Where(c => c.IsApproved == filter.IsApproved.Value);
         }
 
+        if (filter.HasCalledBack.HasValue)
+        {
+            query = filter.HasCalledBack.Value
+                ? query.Where(c => c.CallbackCount > 0)
+                : query.Where(c => c.CallbackCount == 0);
+        }
+
         // 2. Contar el total de registros filtrados
         var totalRecords = await query.CountAsync();
 
@@ -61,6 +69,8 @@ public class CustomerService : ICustomerService
                 PhoneNumber = c.PhoneNumber,
                 IsApproved = c.IsApproved,
                 IsCalled = c.IsCalled,
+                CallbackCount = c.CallbackCount,
+                LastCallbackAt = c.LastCallbackAt,
                 CreatedBySuperAdminId = c.CreatedBySuperAdminId,
                 CreatedByAdminId = c.CreatedByAdminId,
                 CreatedAt = c.CreatedAt,
@@ -204,6 +214,13 @@ public class CustomerService : ICustomerService
             query = query.Where(c => c.IsApproved == filter.IsApproved.Value);
         }
 
+        if (filter.HasCalledBack.HasValue)
+        {
+            query = filter.HasCalledBack.Value
+                ? query.Where(c => c.CallbackCount > 0)
+                : query.Where(c => c.CallbackCount == 0);
+        }
+
         var items = await query
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new CustomerResponseDto
@@ -214,6 +231,8 @@ public class CustomerService : ICustomerService
                 PhoneNumber = c.PhoneNumber,
                 IsApproved = c.IsApproved,
                 IsCalled = c.IsCalled,
+                CallbackCount = c.CallbackCount,
+                LastCallbackAt = c.LastCallbackAt,
                 CreatedAt = c.CreatedAt,
                 CreatedByName = c.CreatedByAdmin != null ? c.CreatedByAdmin.FirstName + " " + c.CreatedByAdmin.LastName :
                                 c.CreatedBySuperAdmin != null ? c.CreatedBySuperAdmin.FirstName + " " + c.CreatedBySuperAdmin.LastName : "Desconocido"
@@ -228,8 +247,10 @@ public class CustomerService : ICustomerService
         ws.Cell(1, 3).Value = "Convenio";
         ws.Cell(1, 4).Value = "Llamado";
         ws.Cell(1, 5).Value = "Aceptó";
-        ws.Cell(1, 6).Value = "Creado por";
-        ws.Cell(1, 7).Value = "Fecha de creación";
+        ws.Cell(1, 6).Value = "Devolvió llamada";
+        ws.Cell(1, 7).Value = "Última devolución";
+        ws.Cell(1, 8).Value = "Creado por";
+        ws.Cell(1, 9).Value = "Fecha de creación";
 
         var headerRow = ws.Row(1);
         headerRow.Style.Font.Bold = true;
@@ -244,8 +265,12 @@ public class CustomerService : ICustomerService
             ws.Cell(row, 3).Value = c.Convenio;
             ws.Cell(row, 4).Value = c.IsCalled ? "Sí" : "No";
             ws.Cell(row, 5).Value = c.IsApproved ? "Sí" : "No";
-            ws.Cell(row, 6).Value = c.CreatedByName;
-            ws.Cell(row, 7).Value = c.CreatedAt.ToString("yyyy-MM-dd HH:mm");
+            ws.Cell(row, 6).Value = c.CallbackCount > 0 ? $"Sí ({c.CallbackCount})" : "No";
+            ws.Cell(row, 7).Value = c.LastCallbackAt.HasValue
+                ? ColombiaTimeHelper.ConvertToColombiaTime(c.LastCallbackAt.Value).ToString("yyyy-MM-dd HH:mm")
+                : "";
+            ws.Cell(row, 8).Value = c.CreatedByName;
+            ws.Cell(row, 9).Value = c.CreatedAt.ToString("yyyy-MM-dd HH:mm");
             row++;
         }
 
@@ -274,6 +299,22 @@ public class CustomerService : ICustomerService
                 .SetProperty(c => c.IsApproved, isApproved));
         
         return updated > 0;
+    }
+
+    public async Task<int> RegisterCallbackAsync(string fromNumber)
+    {
+        // Twilio envía From en formato E.164 (+573001234567). Comparamos por los últimos
+        // 10 dígitos para que coincida aunque el número se haya guardado sin el +57.
+        var digits = new string((fromNumber ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (digits.Length < 10) return 0;
+
+        var last10 = digits[^10..];
+
+        return await _context.Customers
+            .Where(c => c.PhoneNumber.EndsWith(last10))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.CallbackCount, c => c.CallbackCount + 1)
+                .SetProperty(c => c.LastCallbackAt, DateTime.UtcNow));
     }
 
     public async Task<List<CustomerResponseDto>> GetEligibleForMassCallAsync(string? convenio)

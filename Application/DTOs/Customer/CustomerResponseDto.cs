@@ -8,6 +8,8 @@ public class CustomerResponseDto
     public string PhoneNumber { get; set; } = null!;
     public bool IsApproved { get; set; }
     public bool IsCalled { get; set; }
+    public int CallbackCount { get; set; }
+    public DateTime? LastCallbackAt { get; set; }
     public Guid? CreatedBySuperAdminId { get; set; }
     public Guid? CreatedByAdminId { get; set; }
     public Guid? CreatedByDeveloperId { get; set; }

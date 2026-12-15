@@ -20,11 +20,13 @@ public class CallsController : ControllerBase
 
     private readonly IConfiguration _config;
     private readonly ICustomerService _customerService;
+    private readonly ILogger<CallsController> _logger;
 
-    public CallsController(IConfiguration config, ICustomerService customerService)
+    public CallsController(IConfiguration config, ICustomerService customerService, ILogger<CallsController> logger)
     {
         _config = config;
         _customerService = customerService;
+        _logger = logger;
     }
 
     private string BaseUrl => _config["PublicBaseUrl"]!.TrimEnd('/');
@@ -194,8 +196,28 @@ public class CallsController : ControllerBase
     [HttpGet("inbound")]
     [HttpPost("inbound")]
     [AllowAnonymous]
-    public IActionResult InboundCall()
+    public async Task<IActionResult> InboundCall()
     {
+        // Twilio manda el número de quien llama en "From" (form en POST, query en GET)
+        var from = Request.HasFormContentType && Request.Form.TryGetValue("From", out var formFrom)
+            ? formFrom.ToString()
+            : Request.Query["From"].ToString();
+
+        if (!string.IsNullOrWhiteSpace(from))
+        {
+            try
+            {
+                var matched = await _customerService.RegisterCallbackAsync(from);
+                if (matched == 0)
+                    _logger.LogInformation("Llamada entrante de {From} sin cliente asociado", from);
+            }
+            catch (Exception ex)
+            {
+                // Nunca dejamos al cliente sin audio por un error de BD
+                _logger.LogError(ex, "Error registrando devolución de llamada de {From}", from);
+            }
+        }
+
         var response = new VoiceResponse();
         response.Play(new Uri(_config["Twilio:InboundAudioUrl"]!));
         response.Hangup();

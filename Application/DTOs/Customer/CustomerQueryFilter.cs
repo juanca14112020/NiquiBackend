@@ -9,4 +9,5 @@ public class CustomerQueryFilter
   public string? Convenio { get; set; }
   public bool? IsCalled { get; set; }
   public bool? IsApproved { get; set; }
+  public bool? HasCalledBack { get; set; } // Clientes que devolvieron la llamada
 }
