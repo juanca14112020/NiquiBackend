@@ -221,6 +221,24 @@ public class CustomerService : ICustomerService
                 : query.Where(c => c.CallbackCount == 0);
         }
 
+        if (filter.Segments is { Count: > 0 })
+        {
+            var segs = filter.Segments.Select(x => x.Trim().ToLowerInvariant()).ToHashSet();
+            var aceptaron = segs.Contains("aceptaron");
+            var llamadosNoAceptaron = segs.Contains("llamados_no_aceptaron");
+            var llamados = segs.Contains("llamados");
+            var noLlamados = segs.Contains("no_llamados");
+            var devolvieron = segs.Contains("devolvieron");
+
+            // Un cliente entra si cumple al menos uno de los grupos marcados
+            query = query.Where(c =>
+                (aceptaron && c.IsApproved) ||
+                (llamadosNoAceptaron && c.IsCalled && !c.IsApproved) ||
+                (llamados && c.IsCalled) ||
+                (noLlamados && !c.IsCalled) ||
+                (devolvieron && c.CallbackCount > 0));
+        }
+
         var items = await query
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new CustomerResponseDto
@@ -233,9 +251,7 @@ public class CustomerService : ICustomerService
                 IsCalled = c.IsCalled,
                 CallbackCount = c.CallbackCount,
                 LastCallbackAt = c.LastCallbackAt,
-                CreatedAt = c.CreatedAt,
-                CreatedByName = c.CreatedByAdmin != null ? c.CreatedByAdmin.FirstName + " " + c.CreatedByAdmin.LastName :
-                                c.CreatedBySuperAdmin != null ? c.CreatedBySuperAdmin.FirstName + " " + c.CreatedBySuperAdmin.LastName : "Desconocido"
+                CreatedAt = c.CreatedAt
             })
             .ToListAsync();
 
@@ -249,8 +265,7 @@ public class CustomerService : ICustomerService
         ws.Cell(1, 5).Value = "Aceptó";
         ws.Cell(1, 6).Value = "Devolvió llamada";
         ws.Cell(1, 7).Value = "Última devolución";
-        ws.Cell(1, 8).Value = "Creado por";
-        ws.Cell(1, 9).Value = "Fecha de creación";
+        ws.Cell(1, 8).Value = "Fecha de creación";
 
         var headerRow = ws.Row(1);
         headerRow.Style.Font.Bold = true;
@@ -269,8 +284,7 @@ public class CustomerService : ICustomerService
             ws.Cell(row, 7).Value = c.LastCallbackAt.HasValue
                 ? ColombiaTimeHelper.ConvertToColombiaTime(c.LastCallbackAt.Value).ToString("yyyy-MM-dd HH:mm")
                 : "";
-            ws.Cell(row, 8).Value = c.CreatedByName;
-            ws.Cell(row, 9).Value = c.CreatedAt.ToString("yyyy-MM-dd HH:mm");
+            ws.Cell(row, 8).Value = c.CreatedAt.ToString("yyyy-MM-dd HH:mm");
             row++;
         }
 

@@ -10,4 +10,8 @@ public class CustomerQueryFilter
   public bool? IsCalled { get; set; }
   public bool? IsApproved { get; set; }
   public bool? HasCalledBack { get; set; } // Clientes que devolvieron la llamada
+
+  // Solo para exportar a Excel: grupos a incluir (se combinan con OR).
+  // Valores: aceptaron, llamados_no_aceptaron, llamados, no_llamados, devolvieron
+  public List<string>? Segments { get; set; }
 }
